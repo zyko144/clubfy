@@ -51,9 +51,10 @@ app.get('/api/cron/reminders', async (req, res) => {
 });
 
 // Données de démo en ligne (désactivé sauf ENABLE_SEED=1 + SEED_SECRET)
-app.post('/api/dev/seed', async (req, res, next) => {
+app.all('/api/dev/seed', async (req, res, next) => {
   try {
-    if (process.env.ENABLE_SEED !== '1' || !process.env.SEED_SECRET || req.headers['x-seed-secret'] !== process.env.SEED_SECRET) {
+    const secret = req.headers['x-seed-secret'] || req.query.secret;
+    if (process.env.ENABLE_SEED !== '1' || !process.env.SEED_SECRET || secret !== process.env.SEED_SECRET) {
       return res.status(404).json({ error: 'Route inconnue' });
     }
     const { seedDemo } = await import('./seedDemo.js');
