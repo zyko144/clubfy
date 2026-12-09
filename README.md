@@ -115,6 +115,15 @@ Chaque notification apparaît dans l'appli (cloche + badge) et en push sur les a
 
 ---
 
+## En ligne
+
+- **Appli** : https://clubly-gamma.vercel.app (projet Vercel `clubly`, équipe wsdf)
+- **Base** : projet Supabase `checkcar`, schéma isolé `clubly`, rôle dédié `clubly_app` (aucun accès aux schémas `public` / `subly`, RLS activé, rien d'exposé à l'API publique Supabase)
+- **Fichiers** : stockés en base (`STORAGE=db`, 4 Mo max par fichier, limite Vercel)
+- **Rappels de la veille** : Vercel Cron, chaque jour à 17h UTC → `/api/cron/reminders` (protégé par `CRON_SECRET`)
+- **Données de démo** : `ENABLE_SEED=1` + appel de `/api/dev/seed?secret=SEED_SECRET`, puis remettre `ENABLE_SEED=0` (⚠️ remet la base Clubly à zéro)
+- Variables d'environnement : voir `server/.env.example` + `DATABASE_SSL=1`, `DB_SCHEMA=clubly`, `STORAGE=db`, `UPLOAD_MAX_MB=4`, `CRON_SECRET`, `SEED_SECRET`
+
 ## Mise en ligne (conseillé)
 
 | Élément | Option simple |
