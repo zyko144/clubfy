@@ -1,5 +1,6 @@
 // Données de démo : npm run seed --prefix server
 // ⚠️ Vide toutes les tables avant de remplir.
+import { ensureRooms } from './routes/chat.js';
 import bcrypt from 'bcryptjs';
 import { pool } from './db.js';
 import { storeBuffer } from './lib/uploads.js';
@@ -26,7 +27,7 @@ export async function seedDemo() {
   console.log('Remise à zéro…');
   // Schéma explicite (DB_SCHEMA) : on ne vide jamais les tables d'une autre appli
   const S = (process.env.DB_SCHEMA || 'public').replace(/[^a-z0-9_]/gi, '');
-  const tables = ['notifications', 'push_subscriptions', 'announcements', 'documents', 'club_verification_docs', 'payments', 'memberships',
+  const tables = ['chat_reactions', 'chat_reads', 'chat_room_members', 'chat_messages', 'chat_rooms', 'notifications', 'push_subscriptions', 'announcements', 'documents', 'club_verification_docs', 'payments', 'memberships',
     'attendances', 'events', 'join_requests', 'invitations', 'team_members', 'guardians', 'members', 'teams', 'seasons', 'club_roles', 'clubs', 'users', 'stored_files'];
   await q(`TRUNCATE ${tables.map((t) => `"${S}"."${t}"`).join(', ')} RESTART IDENTITY CASCADE`);
 
@@ -154,11 +155,11 @@ export async function seedDemo() {
   const b1 = await storeBuffer(jpg(ID_BACK), `join/${C}`, 'demo-fatou-verso.jpg');
   const f2 = await storeBuffer(jpg(ID_FRONT_2), `join/${C}`, 'demo-kevin-recto.jpg');
   const b2 = await storeBuffer(jpg(ID_BACK), `join/${C}`, 'demo-kevin-verso.jpg');
-  await q(`INSERT INTO join_requests (club_id, user_id, requested_role, relation, child_first_name, child_last_name, child_birth_date, message, id_type, id_front_path, id_back_path, created_at)
-           VALUES ($1,$2,'member','parent','Aïcha','Ndiaye',$3,'Elle voudrait jouer en U11, merci !','id_card',$4,$5, now() - interval '2 hours')`,
+  await q(`INSERT INTO join_requests (club_id, user_id, requested_role, relation, child_first_name, child_last_name, child_birth_date, message, id_type, id_front_path, id_back_path, created_at, reason)
+           VALUES ($1,$2,'member','parent','Aïcha','Ndiaye',$3,'Elle voudrait jouer en U11, merci !','id_card',$4,$5, now() - interval '2 hours','new')`,
     [C, newParent.id, `${y - 10}-05-17`, f1.file_path, b1.file_path]);
-  await q(`INSERT INTO join_requests (club_id, user_id, requested_role, relation, message, id_type, id_front_path, id_back_path, created_at)
-           VALUES ($1,$2,'member','self','Je joue déjà en Seniors, je n’ai pas encore de compte.','id_card',$3,$4, now() - interval '30 minutes')`,
+  await q(`INSERT INTO join_requests (club_id, user_id, requested_role, relation, message, id_type, id_front_path, id_back_path, created_at, reason)
+           VALUES ($1,$2,'member','self','Je joue déjà en Seniors, je n’ai pas encore de compte.','id_card',$3,$4, now() - interval '30 minutes','returning')`,
     [C, newPlayer.id, f2.file_path, b2.file_path]);
 
   // Annonces
@@ -167,6 +168,30 @@ export async function seedDemo() {
     ($1,$2,'Assemblée générale','L''AG aura lieu le 15 janvier à 19h au club-house. Ordre du jour : bilan, budget, élection du bureau.', false, now() - interval '4 days')`, [C, pres.id]);
   await q(`INSERT INTO announcements (club_id, team_id, author_id, title, body, created_at) VALUES ($1,$2,$3,'U13 : nouveaux maillots','Les maillots arrivent jeudi, distribution après l''entraînement.', now() - interval '2 days')`,
     [C, teams.U13, coach.id]);
+
+  // Messagerie : salons par défaut + quelques échanges
+  await ensureRooms(C);
+  const room = async (kind, teamId) => (await one(`SELECT id FROM chat_rooms WHERE club_id = $1 AND kind = $2 ${teamId ? 'AND team_id = $3' : ''}`, teamId ? [C, kind, teamId] : [C, kind])).id;
+  const clubRoom = await room('club');
+  const u13Room = await room('team', teams.U13);
+  const staffRoom = await room('staff');
+  const say = (r, uid, body, mins, extra = {}) => one(
+    `INSERT INTO chat_messages (room_id, user_id, kind, body, created_at, updated_at, pinned, reply_to) VALUES ($1,$2,$3,$4, now() - make_interval(mins => $5), now() - make_interval(mins => $5), $6, $7) RETURNING id`,
+    [r, uid, uid ? 'text' : 'system', body, mins, extra.pinned ?? false, extra.reply ?? null]);
+  await say(clubRoom, null, '👋 Bienvenue sur la messagerie du club', 3000);
+  const m1 = await say(clubRoom, pres.id, 'Bonjour à tous ! Le tournoi de Noël approche : on cherche 4 bénévoles pour la buvette 🙏', 900, { pinned: true });
+  const m2 = await say(clubRoom, parent.id, 'Je peux venir le matin avec un gâteau 🍰', 840, { reply: m1.id });
+  await say(clubRoom, parent2.id, 'Présent l’après-midi pour la buvette 👍', 600);
+  await say(clubRoom, coach.id, 'Merci à vous ! Les U13 jouent à 10h et 14h.', 120);
+  await q(`INSERT INTO chat_reactions (message_id, user_id, emoji) VALUES ($1,$2,'❤️'), ($1,$3,'👍'), ($4,$2,'🙏')`, [m2.id, pres.id, coach.id, m1.id]);
+  await say(u13Room, coach.id, 'Rappel : RDV 13h45 samedi à Clichy, maillot blanc et protège-tibias obligatoires ⚽', 300, { pinned: true });
+  await say(u13Room, parent.id, 'Yanis sera là. Je peux emmener 2 enfants en voiture 🚗', 260);
+  await say(u13Room, coach.id, 'Top merci Nadia !', 250);
+  await say(staffRoom, pres.id, 'Point budget maillots jeudi après l’entraînement ?', 1500);
+  await say(staffRoom, coach.id, 'OK pour moi', 1440);
+  for (const [uid, r] of [[pres.id, clubRoom], [coach.id, clubRoom], [coach.id, u13Room], [pres.id, staffRoom], [coach.id, staffRoom]]) {
+    await q(`INSERT INTO chat_reads (room_id, user_id, last_read_id) SELECT $1, $2, max(id) FROM chat_messages WHERE room_id = $1 ON CONFLICT DO NOTHING`, [r, uid]);
+  }
 
   // Quelques notifications
   await q(`INSERT INTO notifications (user_id, club_id, type, title, body, url, created_at) VALUES

@@ -266,3 +266,61 @@ CREATE TABLE IF NOT EXISTS join_requests (
 );
 CREATE INDEX IF NOT EXISTS join_requests_club_idx ON join_requests (club_id, status);
 CREATE INDEX IF NOT EXISTS join_requests_user_idx ON join_requests (user_id);
+
+-- ===== V4 : messagerie, motif d'adhésion, tutoriel =====
+ALTER TABLE join_requests ADD COLUMN IF NOT EXISTS reason TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS tour_done BOOLEAN NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS chat_rooms (
+  id          SERIAL PRIMARY KEY,
+  club_id     INT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('club', 'staff', 'team', 'group')),
+  team_id     INT REFERENCES teams(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  emoji       TEXT,
+  staff_write_only BOOLEAN NOT NULL DEFAULT false,
+  created_by  INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS chat_rooms_default_idx ON chat_rooms (club_id, kind) WHERE kind IN ('club', 'staff');
+CREATE UNIQUE INDEX IF NOT EXISTS chat_rooms_team_idx ON chat_rooms (team_id) WHERE kind = 'team';
+
+CREATE TABLE IF NOT EXISTS chat_room_members (
+  room_id INT NOT NULL REFERENCES chat_rooms(id) ON DELETE CASCADE,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (room_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id          BIGSERIAL PRIMARY KEY,
+  room_id     INT NOT NULL REFERENCES chat_rooms(id) ON DELETE CASCADE,
+  user_id     INT REFERENCES users(id) ON DELETE SET NULL,
+  kind        TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'image', 'file', 'audio', 'system')),
+  body        TEXT,
+  file_path   TEXT,
+  file_mime   TEXT,
+  file_name   TEXT,
+  file_size   INT,
+  reply_to    BIGINT REFERENCES chat_messages(id) ON DELETE SET NULL,
+  pinned      BOOLEAN NOT NULL DEFAULT false,
+  deleted_at  TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chat_messages_room_idx ON chat_messages (room_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS chat_reactions (
+  message_id BIGINT NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+  user_id    INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji      TEXT NOT NULL,
+  PRIMARY KEY (message_id, user_id, emoji)
+);
+
+CREATE TABLE IF NOT EXISTS chat_reads (
+  room_id      INT NOT NULL REFERENCES chat_rooms(id) ON DELETE CASCADE,
+  user_id      INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_read_id BIGINT NOT NULL DEFAULT 0,
+  muted        BOOLEAN NOT NULL DEFAULT false,
+  PRIMARY KEY (room_id, user_id)
+);
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS chat_messages_updated_idx ON chat_messages (room_id, updated_at);

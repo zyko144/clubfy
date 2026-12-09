@@ -23,6 +23,8 @@ import Welcome from './pages/Welcome.jsx';
 import { JoinHome, JoinFlow } from './pages/JoinClub.jsx';
 import JoinRequests from './pages/JoinRequests.jsx';
 import { GlowBackground } from './components/flow.jsx';
+import { ChatList, ChatRoom } from './pages/Chat.jsx';
+import { LiquidFilters } from './components/LiquidNav.jsx';
 
 function RequireAuth({ children }) {
   const { loading, user } = useAuth();
@@ -45,6 +47,7 @@ export default function App() {
   return (
     <>
     <GlowBackground />
+    <LiquidFilters />
     <Routes>
       <Route path="/login" element={<AuthPage mode="login" />} />
       <Route path="/register" element={<AuthPage mode="register" />} />
@@ -69,6 +72,8 @@ export default function App() {
         <Route path="notifications" element={<Notifications />} />
         <Route path="verification" element={<Verification />} />
         <Route path="requests" element={<JoinRequests />} />
+        <Route path="chat" element={<ChatList />} />
+        <Route path="chat/:roomId" element={<ChatRoom />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

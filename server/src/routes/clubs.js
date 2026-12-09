@@ -121,7 +121,7 @@ router.get('/:clubId', requireClubRole('member'), wrap(async (req, res) => {
 }));
 
 // --- Équipes
-router.post('/:clubId/teams', requireClubRole('admin'), wrap(async (req, res) => {
+router.post('/:clubId/teams', requireClubRole('coach'), wrap(async (req, res) => {
   const d = parse(teamSchema, req.body);
   const { rows: [season] } = await query('SELECT id FROM seasons WHERE club_id = $1 AND is_current', [req.clubId]);
   if (!season) throw new HttpError(400, 'Aucune saison en cours');
@@ -143,7 +143,7 @@ router.get('/:clubId/teams/:teamId', requireClubRole('member'), wrap(async (req,
   res.json({ team, members });
 }));
 
-router.patch('/:clubId/teams/:teamId', requireClubRole('admin'), wrap(async (req, res) => {
+router.patch('/:clubId/teams/:teamId', requireClubRole('coach'), wrap(async (req, res) => {
   const d = parse(teamSchema.partial(), req.body);
   const { rows: [team] } = await query(
     `UPDATE teams SET name = COALESCE($3, name), category = COALESCE($4, category), color = COALESCE($5, color)

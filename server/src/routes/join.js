@@ -7,6 +7,7 @@ import { wrap, parse, HttpError } from '../lib/http.js';
 import { requireAuth, requireClubRole } from '../middleware/auth.js';
 import { storeFile, sendStored, removeStored } from '../lib/uploads.js';
 import { notifySafe, usersForClub } from '../lib/notify.js';
+import { postSystem } from './chat.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -55,7 +56,8 @@ const requestSchema = z.object({
   child_last_name: z.string().trim().max(60).optional(),
   child_birth_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')),
   id_type: z.enum(['id_card', 'passport', 'residence_permit'], { errorMap: () => ({ message: 'Type de pièce invalide' }) }),
-  message: z.string().trim().max(500).optional()
+  message: z.string().trim().max(500).optional(),
+  reason: z.enum(['new', 'transfer', 'returning', 'trial', 'coach', 'other'], { errorMap: () => ({ message: 'Indique pourquoi tu veux rejoindre le club' }) })
 });
 
 router.post('/join-requests', receivePhotos, wrap(async (req, res) => {
@@ -85,10 +87,10 @@ router.post('/join-requests', receivePhotos, wrap(async (req, res) => {
   const f = await storeFile(front, `join/${club.id}`);
   const b = back ? await storeFile(back, `join/${club.id}`) : null;
   const { rows: [jr] } = await query(
-    `INSERT INTO join_requests (club_id, user_id, requested_role, relation, child_first_name, child_last_name, child_birth_date, message, id_type, id_front_path, id_back_path)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id, status, created_at`,
+    `INSERT INTO join_requests (club_id, user_id, requested_role, relation, child_first_name, child_last_name, child_birth_date, message, id_type, id_front_path, id_back_path, reason)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id, status, created_at`,
     [club.id, req.userId, requestedRole, d.relation, d.relation === 'parent' ? d.child_first_name : null, d.relation === 'parent' ? d.child_last_name : null,
-      d.relation === 'parent' && d.child_birth_date ? d.child_birth_date : null, d.message || null, d.id_type, f.file_path, b?.file_path ?? null]
+      d.relation === 'parent' && d.child_birth_date ? d.child_birth_date : null, d.message || null, d.id_type, f.file_path, b?.file_path ?? null, d.reason]
   );
 
   const who = d.relation === 'parent' ? `${me.first_name} ${me.last_name} pour ${d.child_first_name} ${d.child_last_name}` : `${me.first_name} ${me.last_name}`;
@@ -123,7 +125,7 @@ router.delete('/join-requests/:id', wrap(async (req, res) => {
 router.get('/clubs/:clubId/join-requests', requireClubRole('admin'), wrap(async (req, res) => {
   const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
   const { rows } = await query(
-    `SELECT j.id, j.status, j.requested_role, j.relation, j.child_first_name, j.child_last_name, j.child_birth_date, j.message,
+    `SELECT j.id, j.status, j.requested_role, j.relation, j.child_first_name, j.child_last_name, j.child_birth_date, j.message, j.reason,
             j.id_type, (j.id_front_path IS NOT NULL) AS has_front, (j.id_back_path IS NOT NULL) AS has_back,
             j.rejection_reason, j.created_at, j.reviewed_at,
             u.id AS user_id, u.first_name, u.last_name, u.email, u.account_type
@@ -214,6 +216,10 @@ router.post('/clubs/:clubId/join-requests/:id/approve', requireClubRole('admin')
     body: result.jr.relation === 'parent' ? `La demande pour ${result.jr.child_first_name} est acceptée.` : 'Ta demande est acceptée.',
     url: `/c/${req.clubId}`
   });
+  const { rows: [u] } = await query('SELECT first_name FROM users WHERE id = $1', [result.jr.user_id]);
+  await postSystem(req.clubId, result.jr.relation === 'parent'
+    ? `👋 ${u.first_name} et ${result.jr.child_first_name} rejoignent le club`
+    : `👋 ${u.first_name} rejoint le club`);
   res.json({ ok: true, member_id: result.memberId });
 }));
 

@@ -7,6 +7,14 @@ import { Field, Spinner } from '../components/ui.jsx';
 import { ChoiceCard, StepScreen, SuccessScreen } from '../components/flow.jsx';
 import IdCapture from '../components/IdCapture.jsx';
 
+export const REASONS = [
+  { key: 'new', icon: 'sparkle', title: 'Je débute', text: 'Première inscription dans un club' },
+  { key: 'transfer', icon: 'arrow', title: 'Je viens d’un autre club', text: 'Mutation ou changement de club' },
+  { key: 'returning', icon: 'check', title: 'Je suis déjà au club', text: 'Je crée juste mon compte' },
+  { key: 'trial', icon: 'calendar', title: 'Je veux faire un essai', text: 'Quelques séances pour découvrir' },
+  { key: 'coach', icon: 'whistle', title: 'Je viens encadrer', text: 'Entraîneur, éducateur, bénévole' },
+  { key: 'other', icon: 'megaphone', title: 'Autre raison', text: 'Explique en dessous' }
+];
 const ID_TYPES = [
   { key: 'id_card', icon: 'idcard', title: 'Carte d’identité', text: 'Recto et verso' },
   { key: 'passport', icon: 'passport', title: 'Passeport', text: 'Page avec la photo' },
@@ -86,6 +94,7 @@ export function JoinFlow() {
   const [front, setFront] = useState(null);
   const [back, setBack] = useState(null);
   const [message, setMessage] = useState('');
+  const [reason, setReason] = useState(isCoach ? 'coach' : '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -95,7 +104,7 @@ export function JoinFlow() {
     return () => clearTimeout(t);
   }, [q, step]);
 
-  const order = ['club', ...(isCoach ? [] : ['who']), ...(relation === 'parent' ? ['child'] : []), 'idtype', 'front', ...(idType && idType !== 'passport' ? ['back'] : []), 'review'];
+  const order = ['club', ...(isCoach ? [] : ['who']), ...(relation === 'parent' ? ['child'] : []), 'reason', 'idtype', 'front', ...(idType && idType !== 'passport' ? ['back'] : []), 'review'];
   const idx = order.indexOf(step);
   const go = (s) => { setError(''); setStep(s); };
   const next = () => go(order[idx + 1]);
@@ -115,6 +124,7 @@ export function JoinFlow() {
         if (child.birth_date) fd.append('child_birth_date', child.birth_date);
       }
       if (message.trim()) fd.append('message', message.trim());
+      fd.append('reason', reason);
       fd.append('id_front', front, 'recto.jpg');
       if (back && idType !== 'passport') fd.append('id_back', back, 'verso.jpg');
       const res = await fetch('/api/join-requests', { method: 'POST', credentials: 'include', body: fd });
@@ -197,6 +207,23 @@ export function JoinFlow() {
     );
   }
 
+  if (step === 'reason') {
+    const who = relation === 'parent' ? child.first_name || 'ton enfant' : 'toi';
+    const list = isCoach ? REASONS.filter((r) => ['coach', 'transfer', 'other'].includes(r.key)) : REASONS.filter((r) => r.key !== 'coach');
+    return (
+      <StepScreen {...common} title={relation === 'parent' ? `Pourquoi ${who} rejoint le club ?` : 'Pourquoi tu rejoins le club ?'}
+        subtitle="Ça aide le bureau à te placer dans la bonne équipe." cta={next} ctaDisabled={!reason}>
+        <div className="choices compact">
+          {list.map((r) => <ChoiceCard key={r.key} {...r} selected={reason === r.key} onClick={() => setReason(r.key)} />)}
+        </div>
+        <Field label="Précise si tu veux (optionnel)">
+          <textarea className="input textarea" rows={3} value={message} onChange={(e) => setMessage(e.target.value)}
+            placeholder={relation === 'parent' ? 'ex : il a joué 2 ans en U11 au FC Pantin, poste gardien' : 'ex : je joue milieu, niveau départemental'} maxLength={500} />
+        </Field>
+      </StepScreen>
+    );
+  }
+
   if (step === 'idtype') {
     return (
       <StepScreen {...common} title="Vérifions ton identité"
@@ -223,15 +250,16 @@ export function JoinFlow() {
         <div className="recap-row"><span className="recap-icon"><Icon name={relation === 'parent' ? 'child' : isCoach ? 'whistle' : 'user'} size={18} /></span>
           <div><span className="muted tiny">{isCoach ? 'Rôle' : 'Pour'}</span><strong>{isCoach ? 'Entraîneur' : relation === 'parent' ? `${child.first_name} ${child.last_name}` : `${user.first_name} ${user.last_name}`}</strong></div>
         </div>
+        <div className="recap-row"><span className="recap-icon"><Icon name="sparkle" size={18} /></span>
+          <div><span className="muted tiny">Motif</span><strong>{REASONS.find((r) => r.key === reason)?.title}</strong>{message && <span className="muted small">« {message} »</span>}</div>
+          <button type="button" className="btn ghost sm" onClick={() => go('reason')}>Modifier</button>
+        </div>
         <div className="recap-ids">
           {frontUrl && <figure><img src={frontUrl} alt="Recto" /><figcaption>{idType === 'passport' ? 'Page photo' : 'Recto'}</figcaption></figure>}
           {backUrl && <figure><img src={backUrl} alt="Verso" /><figcaption>Verso</figcaption></figure>}
         </div>
         <button type="button" className="btn ghost sm" onClick={() => go('front')}>Refaire les photos</button>
       </div>
-      <Field label="Un mot pour le club (optionnel)">
-        <textarea className="input textarea" rows={2} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={relation === 'parent' ? 'ex : il a joué en U11 l’an dernier' : 'ex : je joue déjà en Seniors'} maxLength={500} />
-      </Field>
       {error && <div className="alert">{error}</div>}
     </StepScreen>
   );

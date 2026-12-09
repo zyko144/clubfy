@@ -27,7 +27,7 @@ export function receiveFile(req, res, next) {
   });
 }
 
-function sniff(buf) {
+export function sniff(buf) {
   const head = buf.subarray(0, 16);
   if (head.subarray(0, 4).toString('latin1') === '%PDF') return { mime: 'application/pdf', ext: 'pdf' };
   if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
@@ -44,6 +44,14 @@ async function writeBlob(filePath, buffer, mime) {
   }
   await mkdir(path.dirname(path.join(UPLOAD_DIR, filePath)), { recursive: true });
   await writeFile(path.join(UPLOAD_DIR, filePath), buffer, { mode: 0o600 });
+}
+
+// Fichier déjà contrôlé par l'appelant (messagerie : formats en liste blanche)
+export async function storeRaw(buffer, folder, ext, mime, originalName) {
+  const name = `${crypto.randomUUID()}.${ext}`;
+  const filePath = path.posix.join(folder, name);
+  await writeBlob(filePath, buffer, mime);
+  return { file_path: filePath, mime, size_bytes: buffer.length, original_name: (originalName || `fichier.${ext}`).replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 120) };
 }
 
 // Utilisé par les données de démo
@@ -67,9 +75,9 @@ export async function storeFile(file, folder) {
   };
 }
 
-export async function sendStored(res, row) {
+export async function sendStored(res, row, { download = false } = {}) {
   res.setHeader('Content-Type', row.mime);
-  res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(row.original_name)}`);
+  res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(row.original_name)}`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'private, no-store');
   if (USE_DB) {

@@ -1,3 +1,4 @@
+import { REASONS } from './JoinClub.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { api, age } from '../lib/api.js';
@@ -120,6 +121,7 @@ function ReviewSheet({ req, clubId, teams, idLabels, onClose, onDone }) {
             Demande de <strong>{req.first_name} {req.last_name}</strong> · {req.email}
             {req.child_birth_date && <> · né(e) le {new Date(`${req.child_birth_date}T12:00`).toLocaleDateString('fr-FR')}</>}
           </p>
+          {req.reason && <span className="reason-chip"><Icon name={REASONS.find((r) => r.key === req.reason)?.icon || 'sparkle'} size={14} /> {REASONS.find((r) => r.key === req.reason)?.title}</span>}
           {req.message && <p className="req-message">« {req.message} »</p>}
         </div>
 

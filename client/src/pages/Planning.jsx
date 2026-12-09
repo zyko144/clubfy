@@ -11,7 +11,7 @@ export default function Planning() {
   const staff = role !== 'member';
   const [events, setEvents] = useState(null);
   const [team, setTeam] = useState('');
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get('new') === '1');
   const [toast, setToast] = useState('');
 
   const load = useCallback(async () => {

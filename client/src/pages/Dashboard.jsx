@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { api as http } from '../lib/api.js';
-import { relativeDay } from '../lib/dates.js';
+import { relativeDay, timeFr, TYPE_META } from '../lib/dates.js';
 import { EventCard } from '../components/events.jsx';
 import { eur, remaining, PAY_STATUS, isLate, dateFr } from '../lib/money.js';
 import { DOC_TYPES } from '../lib/docs.js';
@@ -19,7 +19,7 @@ export default function Dashboard() {
   const { data, role, clubId } = useOutletContext();
   const [upcoming, setUpcoming] = useState(null);
   useEffect(() => {
-    http.get(`/clubs/${clubId}/events?limit=3`).then((d) => setUpcoming(d.events)).catch(() => setUpcoming([]));
+    http.get(`/clubs/${clubId}/events?limit=4`).then((d) => setUpcoming(d.events)).catch(() => setUpcoming([]));
   }, [clubId]);
   const [mine, setMine] = useState([]);
   const [docsMine, setDocsMine] = useState([]);
@@ -39,16 +39,67 @@ export default function Dashboard() {
   const { stats, teams, checklist } = data;
   const done = checklist.filter((c) => c.done).length;
   const isAdmin = role === 'admin';
+  const { chatUnread, startTour } = useOutletContext();
+  const next = upcoming?.[0];
+  const actions = role === 'member' ? [
+    { label: 'Messages', icon: 'chat', to: 'chat', badge: chatUnread },
+    { label: 'Planning', icon: 'calendar', to: 'planning' },
+    { label: 'Équipes', icon: 'shirt', to: 'teams' },
+    { label: 'Annonces', icon: 'megaphone', to: 'news' }
+  ] : [
+    { label: 'Événement', icon: 'plus', to: 'planning?new=1' },
+    { label: 'Membres', icon: 'users', to: 'members' },
+    { label: 'Messages', icon: 'chat', to: 'chat', badge: chatUnread },
+    isAdmin ? { label: 'Demandes', icon: 'inbox', to: 'requests', badge: stats?.join_pending } : { label: 'Sections', icon: 'shirt', to: 'teams' }
+  ];
+  const pushOn = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  const setupItems = isAdmin
+    ? checklist.map((c) => ({ ...c, to: CHECK_LINKS[c.key], cta: c.label }))
+    : [
+      { key: 'account', done: true, cta: 'Créer mon compte' },
+      { key: 'tour', done: !!user.tour_done, cta: 'Découvrir l’appli', onClick: (e) => { e.preventDefault(); startTour(); } },
+      { key: 'docs', done: docsMine.length === 0, cta: 'Envoyer mes documents', to: docsMine[0] ? `members/${docsMine[0].member_id}` : '' },
+      { key: 'push', done: pushOn || pushHidden, cta: 'Activer les notifications', onClick: (e) => { e.preventDefault(); Notification?.requestPermission?.().then(() => window.location.reload()); } }
+    ];
+  const setup = { items: setupItems, done: setupItems.filter((c) => c.done).length, next: setupItems.find((c) => !c.done) || {} };
   const hour = new Date().getHours();
   const hello = hour < 6 ? 'Bonne nuit' : hour < 18 ? 'Bonjour' : 'Bonsoir';
 
   return (
     <div className="dash">
-      <section className="dash-hero">
-        <p className="muted">{hello} {user.first_name}</p>
+      <section className="rv-hero">
+        <p className="rv-hero-kicker">{hello} {user.first_name} · {data.season?.label}</p>
         <h1>{data.club.name}</h1>
-        <p className="muted">Saison {data.season?.label}{data.club.city ? ` · ${data.club.city}` : ''}</p>
+        {next ? (
+          <Link to={`planning/${next.id}`} className="next-event" data-tour="next">
+            <span className="ne-when">{relativeDay(next.starts_at)} · {timeFr(next.starts_at)}</span>
+            <strong className="ne-title">{next.type === 'match' && next.opponent ? `vs ${next.opponent}` : next.title}</strong>
+            <span className="ne-meta">{[TYPE_META[next.type]?.label, next.team_name, next.location].filter(Boolean).join(' · ')}</span>
+            {next.meet_at && <span className="ne-meet"><Icon name="clock" size={14} /> RDV {timeFr(next.meet_at)}</span>}
+            {role === 'member' && next.my?.some((m) => m.status === 'pending') && <span className="ne-cta">Réponds présent ou absent →</span>}
+          </Link>
+        ) : (
+          <div className="next-event empty" data-tour="next"><span className="ne-when">Prochain rendez-vous</span><strong className="ne-title">Rien de prévu</strong><span className="ne-meta">Le planning apparaîtra ici</span></div>
+        )}
+        <div className="rv-actions" data-tour="actions">
+          {actions.map((a) => (
+            <Link key={a.label} to={a.to} className="rv-action">
+              <span className="rv-action-icon"><Icon name={a.icon} size={24} />{a.badge > 0 && <em>{a.badge}</em>}</span>
+              <span>{a.label}</span>
+            </Link>
+          ))}
+        </div>
       </section>
+
+      {setup.done < setup.items.length && (
+        <section className="card setup-card">
+          <div className="setup-head">
+            <span className="ring" style={{ '--p': setup.done / setup.items.length }}><span>{setup.done}/{setup.items.length}</span></span>
+            <div><strong>{isAdmin ? 'Configure ton club' : 'Configure ton compte'}</strong><span className="muted small">Plus que quelques étapes pour profiter de tout Clubly.</span></div>
+          </div>
+          <Link to={setup.next.to || '#'} onClick={setup.next.onClick} className="btn white xl">{setup.next.cta}</Link>
+        </section>
+      )}
 
       {isAdmin && vs !== 'approved' && (
         <Link to="verification" className={`card verif-banner ${vs}`}>
@@ -75,15 +126,15 @@ export default function Dashboard() {
       )}
 
       {docsMine.length > 0 && (
-        <section className="card doc-todo">
-          <div className="card-head"><h2>Documents à fournir</h2></div>
+        <section className="card doc-todo neon-red">
+          <div className="card-head"><h2><span className="alarm-dot" /> Documents à fournir</h2><span className="pill bad">Important</span></div>
           <ul className="team-rows">
             {docsMine.map((m) => (
               <li key={m.member_id}>
                 <Link to={`members/${m.member_id}`}>
                   <span className="doc-icon bad"><Icon name="file" size={16} /></span>
                   <div className="grow"><strong>{m.first_name}</strong><span className="muted small">{m.missing.map((t) => DOC_TYPES[t]).join(', ')}</span></div>
-                  <span className="btn soft sm">Envoyer</span>
+                  <span className="btn danger-solid sm">Envoyer</span>
                 </Link>
               </li>
             ))}
@@ -130,27 +181,6 @@ export default function Dashboard() {
         </Link>
       </section>}
 
-      {isAdmin && done < checklist.length && (
-        <section className="card">
-          <div className="card-head">
-            <h2>Bien démarrer</h2>
-            <span className="muted small">{done}/{checklist.length}</span>
-          </div>
-          <div className="progress"><div style={{ width: `${(done / checklist.length) * 100}%` }} /></div>
-          <ul className="checklist">
-            {checklist.map((c) => (
-              <li key={c.key} className={c.done ? 'done' : ''}>
-                {c.done || !CHECK_LINKS[c.key] ? (
-                  <span className="check-row"><span className="tick"><Icon name="check" size={14} stroke={3} /></span>{c.label}</span>
-                ) : (
-                  <Link to={CHECK_LINKS[c.key]} className="check-row"><span className="tick" />{c.label}<Icon name="chevron" size={18} /></Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       {mine.length > 0 && (
         <section className="card">
           <div className="card-head"><h2>Cotisation {data.season?.label}</h2></div>
@@ -171,16 +201,16 @@ export default function Dashboard() {
         </section>
       )}
 
-      {upcoming?.length > 0 && (
+      {upcoming?.length > 1 && (
         <section className="card">
           <div className="card-head">
-            <h2>À venir</h2>
+            <h2>Ensuite</h2>
             <Link to="planning" className="link-sm">Planning</Link>
           </div>
           <div className="upcoming">
-            {upcoming.map((e, i) => (
+            {upcoming.slice(1).map((e, i, arr) => (
               <div key={e.id}>
-                {(i === 0 || relativeDay(upcoming[i - 1].starts_at) !== relativeDay(e.starts_at)) && <span className="upcoming-day">{relativeDay(e.starts_at)}</span>}
+                {(i === 0 || relativeDay(arr[i - 1].starts_at) !== relativeDay(e.starts_at)) && <span className="upcoming-day">{relativeDay(e.starts_at)}</span>}
                 <EventCard e={e} clubId={clubId} staff={role !== 'member'} onAnswered={onAnswered} />
               </div>
             ))}

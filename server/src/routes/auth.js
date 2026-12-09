@@ -17,7 +17,7 @@ const registerSchema = z.object({
   account_type: z.enum(['player', 'coach', 'manager']).default('player')
 });
 
-const publicUser = (u) => ({ id: u.id, email: u.email, first_name: u.first_name, last_name: u.last_name, account_type: u.account_type, is_platform_admin: u.is_platform_admin });
+const publicUser = (u) => ({ id: u.id, email: u.email, first_name: u.first_name, last_name: u.last_name, account_type: u.account_type, tour_done: u.tour_done, is_platform_admin: u.is_platform_admin });
 
 router.post('/register', wrap(async (req, res) => {
   const d = parse(registerSchema, req.body);
@@ -61,8 +61,16 @@ router.get('/me', requireAuth, wrap(async (req, res) => {
 
 // Changer de profil (ex : un parent qui devient responsable d'un club)
 router.patch('/me', requireAuth, wrap(async (req, res) => {
-  const d = parse(z.object({ account_type: z.enum(['player', 'coach', 'manager']) }), req.body);
-  const { rows: [u] } = await query('UPDATE users SET account_type = $2 WHERE id = $1 RETURNING *', [req.userId, d.account_type]);
+  const d = parse(z.object({
+    account_type: z.enum(['player', 'coach', 'manager']).optional(),
+    tour_done: z.boolean().optional(),
+    first_name: z.string().trim().min(1).max(60).optional(),
+    last_name: z.string().trim().min(1).max(60).optional()
+  }), req.body);
+  const { rows: [u] } = await query(
+    `UPDATE users SET account_type = COALESCE($2, account_type), tour_done = COALESCE($3, tour_done),
+            first_name = COALESCE($4, first_name), last_name = COALESCE($5, last_name) WHERE id = $1 RETURNING *`,
+    [req.userId, d.account_type ?? null, d.tour_done ?? null, d.first_name ?? null, d.last_name ?? null]);
   res.json({ user: publicUser(u) });
 }));
 

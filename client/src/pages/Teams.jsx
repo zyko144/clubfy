@@ -11,6 +11,7 @@ export default function Teams() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const isAdmin = role === 'admin';
+  const canCreate = role !== 'member';
 
   async function submit(e) {
     e.preventDefault();
@@ -33,12 +34,12 @@ export default function Teams() {
       <PageHead
         title="Équipes"
         subtitle={`${data.teams.length} équipe${data.teams.length > 1 ? 's' : ''} · saison ${data.season?.label}`}
-        action={isAdmin && <button className="btn primary" onClick={() => setOpen(true)}><Icon name="plus" size={18} /> Équipe</button>}
+        action={canCreate && <button className="btn primary" onClick={() => setOpen(true)}><Icon name="plus" size={18} /> Section</button>}
       />
 
       {data.teams.length === 0 ? (
         <Empty icon="shirt" title="Aucune équipe" text="Crée tes catégories (U11, Seniors, Loisirs…) pour organiser tes membres."
-          action={isAdmin && <button className="btn primary" onClick={() => setOpen(true)}>Créer une équipe</button>} />
+          action={canCreate && <button className="btn primary" onClick={() => setOpen(true)}>Créer une section</button>} />
       ) : (
         <div className="team-grid">
           {data.teams.map((t) => (
