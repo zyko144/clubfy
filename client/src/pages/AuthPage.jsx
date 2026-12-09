@@ -66,8 +66,9 @@ function Register() {
   const [params] = useSearchParams();
   const next = params.get('next') || '/';
   const invited = next.startsWith('/invite/');
-  const [step, setStep] = useState(invited ? 1 : 0);
-  const [f, setF] = useState({ account_type: invited ? 'player' : '', first_name: '', last_name: '', email: '', password: '' });
+  const preset = ['manager', 'coach', 'player'].includes(params.get('profil')) ? params.get('profil') : '';
+  const [step, setStep] = useState(invited || preset ? 1 : 0);
+  const [f, setF] = useState({ account_type: invited ? 'player' : preset, first_name: '', last_name: '', email: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   if (user && !busy) return <Navigate to={next} replace />;

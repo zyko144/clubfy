@@ -26,14 +26,6 @@ export default function Onboarding() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (user.account_type !== 'manager') {
-    return (
-      <StepScreen onBack={() => nav(-1)} title="Créer un club ?" subtitle="La création d’un club est réservée aux responsables (président, trésorier, secrétaire). Joueurs, parents et entraîneurs rejoignent un club existant."
-        cta={() => nav('/join')} ctaLabel="Rejoindre un club"
-        secondary={<button className="btn ghost xl" onClick={async () => { await api.patch('/auth/me', { account_type: 'manager' }); await refresh(); }}>Je suis responsable d’un club</button>} />
-    );
-  }
-
   const presets = TEAM_PRESETS[f.sport] ?? TEAM_PRESETS.default;
   const toggle = (t) => setTeams((x) => (x.includes(t) ? x.filter((y) => y !== t) : [...x, t]));
 

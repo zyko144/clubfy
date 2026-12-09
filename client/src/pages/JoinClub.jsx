@@ -74,6 +74,7 @@ export function JoinHome() {
       </div>
       <footer className="step-footer">
         <Link to="/join/new" className="btn primary xl">Rejoindre un autre club</Link>
+        <Link to="/onboarding" className="btn ghost xl"><Icon name="building" size={18} /> Créer mon club</Link>
       </footer>
     </div>
   );
@@ -163,7 +164,8 @@ export function JoinFlow() {
   if (step === 'club') {
     return (
       <StepScreen {...common} title={isCoach ? 'Quel club entraînes-tu ?' : 'Quel club veux-tu rejoindre ?'} subtitle="Cherche par nom, par ville, ou entre le code du club (6 caractères)."
-        cta={next} ctaDisabled={!club}>
+        cta={next} ctaDisabled={!club}
+        secondary={<Link to="/onboarding" className="btn ghost xl"><Icon name="building" size={18} /> Je veux créer mon club</Link>}>
         <label className="search big">
           <Icon name="search" size={20} />
           <input value={q} onChange={(e) => { setQ(e.target.value); setClub(null); }} placeholder="Nom, ville ou code club" autoFocus aria-label="Rechercher un club" />

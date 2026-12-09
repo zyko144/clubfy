@@ -30,7 +30,7 @@ const teamSchema = z.object({
 router.post('/', wrap(async (req, res) => {
   const d = parse(clubSchema, req.body);
   const { rows: [me] } = await query('SELECT account_type FROM users WHERE id = $1', [req.userId]);
-  if (me?.account_type !== 'manager') throw new HttpError(403, 'Seul un responsable de club peut créer un club. Les joueurs et entraîneurs rejoignent un club existant.');
+  if (me?.account_type !== 'manager') await query("UPDATE users SET account_type = 'manager' WHERE id = $1", [req.userId]);
   const club = await tx(async (c) => {
     let slug = slugify(d.name);
     const taken = await c.query('SELECT 1 FROM clubs WHERE slug = $1', [slug]);

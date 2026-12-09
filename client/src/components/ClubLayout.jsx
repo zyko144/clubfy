@@ -184,7 +184,7 @@ export default function ClubLayout() {
             <div className="menu-list">
               {clubs.filter((c) => c.id !== club.id).map((c) => <NavLink key={c.id} to={`/c/${c.id}`}><span className="club-dot" style={{ background: c.color }} /> {c.name}<Icon name="chevron" size={16} /></NavLink>)}
               <NavLink to="/join/new"><Icon name="plus" /> Rejoindre un autre club<Icon name="chevron" size={16} /></NavLink>
-              {user.account_type === 'manager' && <NavLink to="/onboarding"><Icon name="building" /> Créer un club<Icon name="chevron" size={16} /></NavLink>}
+              {true && <NavLink to="/onboarding"><Icon name="building" /> Créer un club<Icon name="chevron" size={16} /></NavLink>}
               {user.is_platform_admin && <NavLink to="/admin"><Icon name="shield" /> Admin Clubly<Icon name="chevron" size={16} /></NavLink>}
             </div>
           </section>
