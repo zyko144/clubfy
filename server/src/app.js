@@ -13,6 +13,7 @@ import platformRoutes from './routes/platform.js';
 import documentRoutes from './routes/documents.js';
 import { query } from './db.js';
 import { notificationRoutes, announcementRoutes } from './routes/notifications.js';
+import joinRoutes from './routes/join.js';
 import { eventReminders, cleanup } from './lib/scheduler.js';
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'change-moi') {
@@ -73,6 +74,7 @@ app.use('/api/clubs/:clubId/announcements', announcementRoutes);
 app.use('/api/clubs/:clubId', documentRoutes);
 app.use('/api/platform', platformRoutes);
 app.use('/api', inviteRoutes); // contient la page publique d'invitation : avant les routes protégées
+app.use('/api', joinRoutes);
 app.use('/api', notificationRoutes);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Route inconnue' }));

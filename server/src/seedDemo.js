@@ -3,6 +3,7 @@
 import bcrypt from 'bcryptjs';
 import { pool } from './db.js';
 import { storeBuffer } from './lib/uploads.js';
+import { ID_FRONT, ID_BACK, ID_FRONT_2 } from './demoAssets.js';
 
 const PASSWORD = 'clubly123';
 const DAY = 86400_000;
@@ -26,23 +27,25 @@ export async function seedDemo() {
   // Schéma explicite (DB_SCHEMA) : on ne vide jamais les tables d'une autre appli
   const S = (process.env.DB_SCHEMA || 'public').replace(/[^a-z0-9_]/gi, '');
   const tables = ['notifications', 'push_subscriptions', 'announcements', 'documents', 'club_verification_docs', 'payments', 'memberships',
-    'attendances', 'events', 'invitations', 'team_members', 'guardians', 'members', 'teams', 'seasons', 'club_roles', 'clubs', 'users', 'stored_files'];
+    'attendances', 'events', 'join_requests', 'invitations', 'team_members', 'guardians', 'members', 'teams', 'seasons', 'club_roles', 'clubs', 'users', 'stored_files'];
   await q(`TRUNCATE ${tables.map((t) => `"${S}"."${t}"`).join(', ')} RESTART IDENTITY CASCADE`);
 
   const hash = await bcrypt.hash(PASSWORD, 10);
-  const user = (email, f, l, admin = false) =>
-    one('INSERT INTO users (email, password_hash, first_name, last_name, is_platform_admin) VALUES ($1,$2,$3,$4,$5) RETURNING id', [email, hash, f, l, admin]);
+  const user = (email, f, l, type, admin = false) =>
+    one('INSERT INTO users (email, password_hash, first_name, last_name, account_type, is_platform_admin) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [email, hash, f, l, type, admin]);
 
-  const pres = await user('president@clubly.test', 'Ath', 'Diallo');
-  const coach = await user('coach@clubly.test', 'Mehdi', 'Saidi');
-  const parent = await user('parent@clubly.test', 'Nadia', 'Benali');
-  const parent2 = await user('parent2@clubly.test', 'Julien', 'Martin');
-  await user('admin@clubly.test', 'Sarah', 'Clubly', true);
+  const pres = await user('president@clubly.test', 'Ath', 'Diallo', 'manager');
+  const coach = await user('coach@clubly.test', 'Mehdi', 'Saidi', 'coach');
+  const parent = await user('parent@clubly.test', 'Nadia', 'Benali', 'player');
+  const parent2 = await user('parent2@clubly.test', 'Julien', 'Martin', 'player');
+  await user('admin@clubly.test', 'Sarah', 'Clubly', 'manager', true);
+  const newParent = await user('nouveau@clubly.test', 'Fatou', 'Ndiaye', 'player');
+  const newPlayer = await user('joueur@clubly.test', 'Kevin', 'Roux', 'player');
 
   // Club vérifié
   const club = await one(
-    `INSERT INTO clubs (name, slug, sport, city, color, created_by, verification_status, legal_name, rna, siret, president_name, submitted_at, verified_at)
-     VALUES ('AS Saint-Ouen Football','as-saint-ouen-football','football','Saint-Ouen','#16a34a',$1,'approved',
+    `INSERT INTO clubs (name, slug, sport, city, color, created_by, join_code, verification_status, legal_name, rna, siret, president_name, submitted_at, verified_at)
+     VALUES ('AS Saint-Ouen Football','as-saint-ouen-football','football','Saint-Ouen','#16a34a',$1,'ASO931','approved',
              'Association Sportive de Saint-Ouen','W931234567','73282932000074','Ath Diallo', now() - interval '3 days', now() - interval '2 days') RETURNING id`, [pres.id]);
   const C = club.id;
   await q(`INSERT INTO club_roles (club_id, user_id, role, title) VALUES ($1,$2,'admin','Président'), ($1,$3,'coach','Entraîneur U13'), ($1,$4,'member',NULL), ($1,$5,'member',NULL)`,
@@ -145,6 +148,19 @@ export async function seedDemo() {
   await doc('Thomas', 'medical_certificate', 'valid', `${y + 1}-06-30`, pres.id);
   await doc('Sami', 'health_questionnaire', 'pending', `${y + 1}-08-31`, parent2.id);
 
+  // Demandes d'adhésion en attente (pièces FICTIVES)
+  const jpg = (b64) => Buffer.from(b64, 'base64');
+  const f1 = await storeBuffer(jpg(ID_FRONT), `join/${C}`, 'demo-fatou-recto.jpg');
+  const b1 = await storeBuffer(jpg(ID_BACK), `join/${C}`, 'demo-fatou-verso.jpg');
+  const f2 = await storeBuffer(jpg(ID_FRONT_2), `join/${C}`, 'demo-kevin-recto.jpg');
+  const b2 = await storeBuffer(jpg(ID_BACK), `join/${C}`, 'demo-kevin-verso.jpg');
+  await q(`INSERT INTO join_requests (club_id, user_id, requested_role, relation, child_first_name, child_last_name, child_birth_date, message, id_type, id_front_path, id_back_path, created_at)
+           VALUES ($1,$2,'member','parent','Aïcha','Ndiaye',$3,'Elle voudrait jouer en U11, merci !','id_card',$4,$5, now() - interval '2 hours')`,
+    [C, newParent.id, `${y - 10}-05-17`, f1.file_path, b1.file_path]);
+  await q(`INSERT INTO join_requests (club_id, user_id, requested_role, relation, message, id_type, id_front_path, id_back_path, created_at)
+           VALUES ($1,$2,'member','self','Je joue déjà en Seniors, je n’ai pas encore de compte.','id_card',$3,$4, now() - interval '30 minutes')`,
+    [C, newPlayer.id, f2.file_path, b2.file_path]);
+
   // Annonces
   await q(`INSERT INTO announcements (club_id, author_id, title, body, pinned, created_at) VALUES
     ($1,$2,'Tournoi de Noël','Samedi en 8, de 9h à 17h au stade Bauer. Toutes les catégories jouent, buvette sur place : on compte sur vous pour les gâteaux !', true, now() - interval '1 day'),
@@ -157,13 +173,14 @@ export async function seedDemo() {
     ($1,$2,'event_new','📅 Convocation : Match vs FC Clichy','Samedi 14:30 · Stade Racine, Clichy. Réponds présent ou absent.',$3, now() - interval '3 hours'),
     ($1,$2,'announcement','📣 Tournoi de Noël','Samedi en 8, de 9h à 17h au stade Bauer…',$4, now() - interval '1 day'),
     ($1,$2,'payment_reminder','💶 Cotisation de Yanis','Il reste 100 € à régler. Merci !','/', now() - interval '2 days'),
-    ($5,$2,'doc_pending','📄 Document à valider','Questionnaire de santé de Sami Haddad',$6, now() - interval '5 hours')`,
-    [parent.id, C, `/c/${C}/planning/${match}`, `/c/${C}/news`, pres.id, `/c/${C}/documents`]);
+    ($5,$2,'doc_pending','📄 Document à valider','Questionnaire de santé de Sami Haddad',$6, now() - interval '5 hours'),
+    ($5,$2,'join_request','🙋 Nouvelle demande d’adhésion','Fatou Ndiaye pour Aïcha Ndiaye',$7, now() - interval '2 hours')`,
+    [parent.id, C, `/c/${C}/planning/${match}`, `/c/${C}/news`, pres.id, `/c/${C}/documents`, `/c/${C}/requests`]);
 
   return {
     ok: true,
     password: PASSWORD,
-    accounts: ['president@clubly.test', 'coach@clubly.test', 'parent@clubly.test', 'parent2@clubly.test', 'admin@clubly.test']
+    accounts: ['president@clubly.test', 'coach@clubly.test', 'parent@clubly.test', 'parent2@clubly.test', 'nouveau@clubly.test', 'joueur@clubly.test', 'admin@clubly.test']
   };
 }
 

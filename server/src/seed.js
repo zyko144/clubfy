@@ -10,7 +10,10 @@ seedDemo()
     console.log('  Entraîneur U13       coach@clubly.test');
     console.log('  Parent de Yanis      parent@clubly.test');
     console.log('  Parent de Léo        parent2@clubly.test');
+    console.log('  Nouveau parent       nouveau@clubly.test (demande en attente)');
+    console.log('  Nouveau joueur       joueur@clubly.test  (demande en attente)');
     console.log('  Admin Clubly         admin@clubly.test   → /admin\n');
+    console.log('  Code du club : ASO931\n');
   })
   .catch((e) => { console.error(e); process.exitCode = 1; })
   .finally(() => pool.end());

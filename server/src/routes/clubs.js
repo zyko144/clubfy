@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { query, tx } from '../db.js';
 import { wrap, parse, slugify, currentSeasonDates, HttpError } from '../lib/http.js';
 import { requireAuth, requireClubRole } from '../middleware/auth.js';
+import { newJoinCode } from './join.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -28,14 +29,16 @@ const teamSchema = z.object({
 // Créer un club : le créateur devient admin (bureau), saison courante créée automatiquement
 router.post('/', wrap(async (req, res) => {
   const d = parse(clubSchema, req.body);
+  const { rows: [me] } = await query('SELECT account_type FROM users WHERE id = $1', [req.userId]);
+  if (me?.account_type !== 'manager') throw new HttpError(403, 'Seul un responsable de club peut créer un club. Les joueurs et entraîneurs rejoignent un club existant.');
   const club = await tx(async (c) => {
     let slug = slugify(d.name);
     const taken = await c.query('SELECT 1 FROM clubs WHERE slug = $1', [slug]);
     if (taken.rowCount) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
 
     const { rows: [club] } = await c.query(
-      'INSERT INTO clubs (name, slug, sport, city, color, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
-      [d.name, slug, d.sport, d.city || null, d.color || '#16a34a', req.userId]
+      'INSERT INTO clubs (name, slug, sport, city, color, created_by, join_code) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+      [d.name, slug, d.sport, d.city || null, d.color || '#16a34a', req.userId, newJoinCode()]
     );
     await c.query('INSERT INTO club_roles (club_id, user_id, role, title) VALUES ($1,$2,$3,$4)', [club.id, req.userId, 'admin', d.title || 'Président']);
     const s = currentSeasonDates();
@@ -56,7 +59,7 @@ router.post('/', wrap(async (req, res) => {
 router.get('/:clubId', requireClubRole('member'), wrap(async (req, res) => {
   const id = req.clubId;
   const [club, season, teams, stats] = await Promise.all([
-    query('SELECT id, name, slug, sport, city, color, verification_status, rejection_reason FROM clubs WHERE id = $1', [id]),
+    query(`SELECT id, name, slug, sport, city, color, verification_status, rejection_reason, CASE WHEN $2 = 'admin' THEN join_code END AS join_code FROM clubs WHERE id = $1`, [id, req.clubRole]),
     query('SELECT id, label, starts_on, ends_on FROM seasons WHERE club_id = $1 AND is_current', [id]),
     query(
       `SELECT t.id, t.name, t.category, t.color,
@@ -75,7 +78,8 @@ router.get('/:clubId', requireClubRole('member'), wrap(async (req, res) => {
          (SELECT count(*)::int FROM memberships m JOIN seasons s ON s.id = m.season_id AND s.is_current
             WHERE m.club_id = $1 AND m.status IN ('unpaid','partial')) AS unpaid,
          (SELECT count(*)::int FROM documents WHERE club_id = $1 AND status = 'valid' AND expires_on < current_date + 30) AS docs_expiring,
-         (SELECT count(*)::int FROM documents WHERE club_id = $1 AND status = 'pending') AS docs_pending`, [id])
+         (SELECT count(*)::int FROM documents WHERE club_id = $1 AND status = 'pending') AS docs_pending,
+         (SELECT count(*)::int FROM join_requests WHERE club_id = $1 AND status = 'pending') AS join_pending`, [id])
   ]);
   if (!club.rows[0]) throw new HttpError(404, 'Club introuvable');
   const s = stats.rows[0];

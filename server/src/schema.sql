@@ -233,3 +233,36 @@ CREATE TABLE IF NOT EXISTS stored_files (
   data        BYTEA NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ===== Profils, code club, demandes d'adhésion =====
+ALTER TABLE users ADD COLUMN IF NOT EXISTS account_type TEXT NOT NULL DEFAULT 'player';
+DO $$ BEGIN
+  ALTER TABLE users ADD CONSTRAINT users_account_type_check CHECK (account_type IN ('player', 'coach', 'manager'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+ALTER TABLE clubs ADD COLUMN IF NOT EXISTS join_code TEXT;
+UPDATE clubs SET join_code = upper(substr(md5(random()::text || id::text), 1, 6)) WHERE join_code IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS clubs_join_code_idx ON clubs (join_code);
+
+CREATE TABLE IF NOT EXISTS join_requests (
+  id               SERIAL PRIMARY KEY,
+  club_id          INT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+  user_id          INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  requested_role   TEXT NOT NULL DEFAULT 'member' CHECK (requested_role IN ('member', 'coach')),
+  relation         TEXT NOT NULL DEFAULT 'self' CHECK (relation IN ('self', 'parent')),
+  child_first_name TEXT,
+  child_last_name  TEXT,
+  child_birth_date DATE,
+  message          TEXT,
+  id_type          TEXT NOT NULL CHECK (id_type IN ('id_card', 'passport', 'residence_permit')),
+  id_front_path    TEXT,
+  id_back_path     TEXT,
+  status           TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
+  member_id        INT REFERENCES members(id) ON DELETE SET NULL,
+  reviewed_by      INT REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at      TIMESTAMPTZ,
+  rejection_reason TEXT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS join_requests_club_idx ON join_requests (club_id, status);
+CREATE INDEX IF NOT EXISTS join_requests_user_idx ON join_requests (user_id);

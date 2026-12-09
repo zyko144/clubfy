@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, sportEmoji } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { Icon } from './Icon.jsx';
@@ -25,6 +25,10 @@ export default function ClubLayout() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
+  const loc = useLocation();
+  const navRef = useRef(null);
+  const [pill, setPill] = useState(null);
+  const immersive = /\/verification$/.test(loc.pathname);
   const [unread, setUnread] = useState(0);
   const refreshUnread = useCallback(() => api.get('/notifications/unread').then((d) => setUnread(d.unread)).catch(() => {}), []);
   useEffect(() => {
@@ -46,6 +50,20 @@ export default function ClubLayout() {
 
   useEffect(() => { setData(null); reload(); }, [reload]);
 
+  // Pastille de la barre flottante : suit l'onglet actif avec une animation
+  useLayoutEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const place = () => {
+      const a = el.querySelector('.active');
+      if (!a) return setPill(null);
+      setPill({ left: a.offsetLeft, width: a.offsetWidth });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [loc.pathname, data, more]);
+
   if (error) return <div className="center-screen"><div className="alert">{error}</div></div>;
   if (!data) return <div className="center-screen"><Spinner /></div>;
 
@@ -53,12 +71,15 @@ export default function ClubLayout() {
   const items = NAV.filter((i) => !i.minRole || RANK[role] >= RANK[i.minRole]);
   const myTitle = clubs.find((c) => c.id === club.id)?.title;
   const vs = club.verification_status;
-  const mobileItems = items.length > 5 ? items.slice(0, 4) : items;
-  const overflow = items.length > 5 ? items.slice(4) : [];
-  const doLogout = async () => { await logout(); nav('/login'); };
+  const mobilePrimary = ['', 'planning', 'members', 'news'];
+  const mobileItems = items.length > 5 ? items.filter((i) => mobilePrimary.includes(i.to)) : items;
+  const overflow = items.length > 5 ? items.filter((i) => !mobilePrimary.includes(i.to)) : [];
+  const joinPending = data.stats?.join_pending ?? 0;
+  const doLogout = async () => { await logout(); nav('/'); };
+  const isManager = user.account_type === 'manager';
 
   return (
-    <div className="shell" style={{ '--club': club.color }}>
+    <div className={`shell ${immersive ? 'immersive' : ''}`} style={{ '--club': club.color }}>
       <aside className="sidebar">
         <div className="club-switch">
           <span className="club-badge" style={{ background: club.color }}>{sportEmoji(club.sport)}</span>
@@ -79,6 +100,13 @@ export default function ClubLayout() {
         </nav>
         <div className="side-extra">
           {role === 'admin' && (
+            <NavLink to="requests" className={({ isActive }) => `verif-link ${isActive ? 'active' : ''}`}>
+              <Icon name="inbox" size={18} />
+              <span className="grow">Demandes</span>
+              {joinPending > 0 && <span className="count warn">{joinPending}</span>}
+            </NavLink>
+          )}
+          {role === 'admin' && (
             <NavLink to="verification" className={({ isActive }) => `verif-link ${isActive ? 'active' : ''}`}>
               <Icon name={vs === 'approved' ? 'shield-check' : 'shield'} size={18} />
               <span className="grow">Vérification</span>
@@ -86,6 +114,10 @@ export default function ClubLayout() {
             </NavLink>
           )}
           {user.is_platform_admin && <NavLink to="/admin" className="verif-link"><Icon name="shield-check" size={18} /><span className="grow">Admin Clubly</span></NavLink>}
+          <NavLink to="/join/new" className="verif-link"><Icon name="plus" size={18} /><span className="grow">Rejoindre un autre club</span></NavLink>
+          {clubs.length > 1 && clubs.filter((c) => c.id !== club.id).map((c) => (
+            <NavLink key={c.id} to={`/c/${c.id}`} className="verif-link"><span className="club-dot" style={{ background: c.color }} /><span className="grow">{c.name}</span></NavLink>
+          ))}
         </div>
         <div className="side-foot">
           <Avatar first={user.first_name} last={user.last_name} size={36} />
@@ -112,26 +144,31 @@ export default function ClubLayout() {
         </div>
       </main>
 
-      <nav className="bottom-nav">
+      <nav className="bottom-nav" ref={navRef}>
+        {pill && <span className="nav-pill" style={{ transform: `translateX(${pill.left}px)`, width: pill.width }} aria-hidden="true" />}
         {mobileItems.map((i) => (
           <NavLink key={i.to} to={i.to} end={i.end} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon name={i.icon} size={22} /><span>{i.label}</span>
           </NavLink>
         ))}
         {overflow.length > 0 && (
-          <button onClick={() => setMore(true)} className={overflow.some((i) => window.location.pathname.includes(`/${i.to}`)) ? 'active' : ''}>
-            <Icon name="menu" size={22} /><span>Plus</span>
+          <button onClick={() => setMore(true)} className={more || overflow.some((i) => loc.pathname.endsWith(`/${i.to}`)) || /\/(requests|notifications)$/.test(loc.pathname) ? 'active' : ''}>
+            <span className="nav-icon-wrap"><Icon name="menu" size={22} />{joinPending > 0 && <em className="nav-dot" />}</span><span>Plus</span>
           </button>
         )}
       </nav>
 
       <Sheet open={more} onClose={() => setMore(false)} title="Menu">
         <nav className="more-menu" onClick={() => setMore(false)}>
+          {role === 'admin' && <NavLink to="requests"><Icon name="inbox" /> Demandes d’adhésion {joinPending > 0 && <span className="count warn">{joinPending}</span>}</NavLink>}
           {overflow.map((i) => <NavLink key={i.to} to={i.to}><Icon name={i.icon} /> {i.label}</NavLink>)}
           {role === 'admin' && (
             <NavLink to="verification"><Icon name={vs === 'approved' ? 'shield-check' : 'shield'} /> Vérification du club <span className={`pill ${VERIF_STATUS[vs].cls}`}>{VERIF_STATUS[vs].label}</span></NavLink>
           )}
           {user.is_platform_admin && <NavLink to="/admin"><Icon name="shield-check" /> Admin Clubly</NavLink>}
+          {clubs.filter((c) => c.id !== club.id).map((c) => <NavLink key={c.id} to={`/c/${c.id}`}><span className="club-dot" style={{ background: c.color }} /> {c.name}</NavLink>)}
+          <NavLink to="/join/new"><Icon name="plus" /> Rejoindre un autre club</NavLink>
+          {isManager && <NavLink to="/onboarding"><Icon name="building" /> Créer un autre club</NavLink>}
           <ThemeToggle withLabel className="theme-row" />
           <button onClick={doLogout}><Icon name="logout" /> Déconnexion</button>
         </nav>

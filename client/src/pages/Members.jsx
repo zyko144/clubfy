@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { api, age } from '../lib/api.js';
 import { Icon } from '../components/Icon.jsx';
 import { Avatar, Empty, Field, PageHead, Sheet, Spinner } from '../components/ui.jsx';
+import { RequestsBanner, JoinCodeCard } from './JoinRequests.jsx';
 
 const EMPTY = { first_name: '', last_name: '', birth_date: '', email: '', phone: '', license_no: '', team_ids: [] };
 
@@ -57,6 +58,8 @@ export default function Members() {
         action={isAdmin && <button className="btn primary" onClick={() => setOpen(true)}><Icon name="plus" size={18} /> Membre</button>}
       />
 
+      {isAdmin && <RequestsBanner count={data.stats?.join_pending} clubId={clubId} />}
+
       <div className="toolbar">
         <label className="search">
           <Icon name="search" size={18} />
@@ -72,8 +75,11 @@ export default function Members() {
 
       {!members ? <Spinner /> : members.length === 0 ? (
         q || team ? <Empty icon="search" title="Aucun résultat" /> :
-          <Empty icon="users" title="Aucun membre" text="Ajoute tes licenciés, puis invite-les (ou leurs parents) avec un simple lien."
-            action={isAdmin && <button className="btn primary" onClick={() => setOpen(true)}>Ajouter un membre</button>} />
+          <>
+            <Empty icon="users" title="Aucun membre" text="Partage le code du club : joueurs et parents envoient leur demande depuis l’appli. Tu peux aussi les ajouter toi-même."
+              action={isAdmin && <button className="btn primary" onClick={() => setOpen(true)}>Ajouter un membre</button>} />
+            {isAdmin && <JoinCodeCard code={data.club.join_code} clubName={data.club.name} />}
+          </>
       ) : (
         <ul className="card member-list">
           {members.map((m) => (

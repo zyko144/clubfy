@@ -6,6 +6,7 @@ import { EventCard } from '../components/events.jsx';
 import { eur, remaining, PAY_STATUS, isLate, dateFr } from '../lib/money.js';
 import { DOC_TYPES } from '../lib/docs.js';
 import PushCard from '../components/PushCard.jsx';
+import { RequestsBanner } from './JoinRequests.jsx';
 import { AnnouncementCard } from './News.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { age } from '../lib/api.js';
@@ -61,6 +62,8 @@ export default function Dashboard() {
           <Icon name="chevron" size={18} />
         </Link>
       )}
+
+      {isAdmin && <RequestsBanner count={stats?.join_pending} clubId={clubId} />}
 
       {!pushHidden && <PushCard compact onDismiss={hidePush} />}
 
@@ -175,9 +178,9 @@ export default function Dashboard() {
             <Link to="planning" className="link-sm">Planning</Link>
           </div>
           <div className="upcoming">
-            {upcoming.map((e) => (
+            {upcoming.map((e, i) => (
               <div key={e.id}>
-                <span className="upcoming-day">{relativeDay(e.starts_at)}</span>
+                {(i === 0 || relativeDay(upcoming[i - 1].starts_at) !== relativeDay(e.starts_at)) && <span className="upcoming-day">{relativeDay(e.starts_at)}</span>}
                 <EventCard e={e} clubId={clubId} staff={role !== 'member'} onAnswered={onAnswered} />
               </div>
             ))}
