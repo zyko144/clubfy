@@ -13,7 +13,7 @@ export const PROFILES = [
 
 const afterAuth = (user, clubs, next) => {
   if (next && next !== '/') return next;
-  if (clubs?.length) return `/c/${clubs[0].id}`;
+  if (clubs?.length) return `/c/${(clubs.find((c) => c.role === 'admin') ?? clubs[0]).id}`;
   if (user.is_platform_admin) return '/admin';
   return user.account_type === 'manager' ? '/onboarding' : '/join';
 };
@@ -30,7 +30,7 @@ function Login() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  if (user) return <Navigate to={next} replace />;
+  if (user && !busy) return <Navigate to={next} replace />;
 
   async function submit(e) {
     e?.preventDefault();
@@ -70,7 +70,7 @@ function Register() {
   const [f, setF] = useState({ account_type: invited ? 'player' : '', first_name: '', last_name: '', email: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  if (user) return <Navigate to={next} replace />;
+  if (user && !busy) return <Navigate to={next} replace />;
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const back = () => (step === 0 || (invited && step === 1) ? nav(-1) : setStep(step - 1));

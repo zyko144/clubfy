@@ -104,6 +104,23 @@ export default function LiquidNav({ items, onMore, moreActive, moreBadge }) {
 
   useEffect(() => () => cancelAnimationFrame(st.current.raf), []);
 
+  useEffect(() => {
+    let last = window.scrollY;
+    const el = navRef.current;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y > last + 10 && y > 120) el?.classList.add('tucked');
+      else if (y < last - 6 || y < 60) el?.classList.remove('tucked');
+      last = y;
+    };
+    const onFocus = (e) => { if (e.target.matches?.('input, textarea, select, [contenteditable]')) el?.classList.add('typing'); };
+    const onBlur = () => el?.classList.remove('typing');
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('focusout', onBlur);
+    return () => { window.removeEventListener('scroll', onScroll); document.removeEventListener('focusin', onFocus); document.removeEventListener('focusout', onBlur); };
+  }, []);
+
   const localX = (e) => e.clientX - navRef.current.getBoundingClientRect().left;
   const onDown = (e) => {
     const s = st.current;

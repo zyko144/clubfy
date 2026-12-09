@@ -48,7 +48,11 @@ router.post('/logout', (_req, res) => {
 
 router.get('/me', requireAuth, wrap(async (req, res) => {
   const { rows } = await query('SELECT * FROM users WHERE id = $1', [req.userId]);
-  if (!rows[0]) throw new HttpError(401, 'Compte introuvable');
+  // Session émise avant la création du compte (ex. base remise à zéro) : on la ferme
+  if (!rows[0] || (req.tokenIat && new Date(rows[0].created_at).getTime() / 1000 > req.tokenIat + 5)) {
+    clearSession(res);
+    throw new HttpError(401, 'Session expirée');
+  }
   const clubs = await query(
     `SELECT c.id, c.name, c.slug, c.sport, c.city, c.color, c.verification_status, r.role, r.title
        FROM club_roles r JOIN clubs c ON c.id = r.club_id

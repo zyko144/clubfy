@@ -23,7 +23,9 @@ export function requireAuth(req, _res, next) {
   const token = req.cookies?.[COOKIE];
   if (!token) return next(new HttpError(401, 'Non connecté'));
   try {
-    req.userId = jwt.verify(token, process.env.JWT_SECRET).uid;
+    const t = jwt.verify(token, process.env.JWT_SECRET);
+    req.userId = t.uid;
+    req.tokenIat = t.iat;
     next();
   } catch {
     next(new HttpError(401, 'Session expirée'));

@@ -38,7 +38,7 @@ function Home() {
   const { loading, user, clubs } = useAuth();
   if (loading) return <div className="center-screen"><Spinner /></div>;
   if (!user) return <Welcome />;
-  if (clubs.length) return <Navigate to={`/c/${clubs[0].id}`} replace />;
+  if (clubs.length) return <Navigate to={`/c/${(clubs.find((c) => c.role === 'admin') ?? clubs[0]).id}`} replace />;
   if (user.is_platform_admin) return <Navigate to="/admin" replace />;
   return <Navigate to={user.account_type === 'manager' ? '/onboarding' : '/join'} replace />;
 }

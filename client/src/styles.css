@@ -1211,3 +1211,14 @@ body { background: transparent; }
   .bottom-nav.liquid.dragging .liquid-bubble { box-shadow: inset 0 2px 0 var(--lg-edge), inset 0 -2px 2px rgba(255,255,255,.35), inset 3px 0 6px rgba(74,222,128,.5), inset -3px 0 6px rgba(16,185,129,.5), 0 18px 40px -12px rgba(0,0,0,.55), 0 0 24px -6px rgba(34,197,94,.6); }
   .lb-rim { background: conic-gradient(from 200deg, rgba(255,255,255,.9), rgba(74,222,128,.7), rgba(16,185,129,.7), rgba(187,247,208,.5), rgba(255,255,255,.9)); }
 }
+/* Correctif : les fenêtres passent au-dessus de la barre, qui s'efface quand elle gêne */
+.main, .dash { z-index: auto; }
+.sheet-backdrop { z-index: 120; }
+@media (max-width: 900px) {
+  .bottom-nav.liquid { transition: transform .45s var(--ease), opacity .3s; }
+  .bottom-nav.liquid.tucked, .bottom-nav.liquid.typing, body.sheet-open .bottom-nav.liquid { transform: translateY(calc(100% + 30px)) scale(.92); opacity: 0; pointer-events: none; }
+}
+@media (max-width: 900px) {
+  .rv-top { background: color-mix(in srgb, var(--bg) calc(min(var(--sy), 80) * 1%), transparent);
+    -webkit-backdrop-filter: blur(calc(min(var(--sy), 60) * .4px)) saturate(1.6); backdrop-filter: blur(calc(min(var(--sy), 60) * .4px)) saturate(1.6); }
+}

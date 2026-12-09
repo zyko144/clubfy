@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon.jsx';
 import { initials } from '../lib/api.js';
 
@@ -15,10 +16,11 @@ export function Sheet({ open, onClose, title, children }) {
     if (!open) return;
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.body.classList.add('sheet-open');
+    return () => { window.removeEventListener('keydown', onKey); document.body.classList.remove('sheet-open'); };
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="sheet-backdrop" onMouseDown={onClose}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}>
         <header className="sheet-head">
@@ -27,7 +29,8 @@ export function Sheet({ open, onClose, title, children }) {
         </header>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
